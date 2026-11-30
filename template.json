@@ -1,0 +1,188 @@
+{
+  "name": "Logto 1.46 Auth and Identity (Postgres)",
+  "description": "OIDC auth for apps and SaaS: sign-in, MFA, SSO; console behind a login.",
+  "category": "Authentication",
+  "tags": [
+    "logto",
+    "auth",
+    "oidc",
+    "oauth2",
+    "sso",
+    "identity",
+    "mfa",
+    "auth0-alternative",
+    "saml"
+  ],
+  "image": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/logto.svg",
+  "upstream": {
+    "logto": "svhd/logto:1.46.0@sha256:d5e208ce705cbcf7c79ddba421216eb65413d0b0531aa658fb22a4ba659be983 (v1.46.0, released 2026-11-05)",
+    "caddy": "caddy:2.11.9-alpine",
+    "postgres": "ghcr.io/railwayapp-templates/postgres-ssl:18.6",
+    "checked": "2026-11-30"
+  },
+  "services": {
+    "Logto": {
+      "icon": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/logto.svg",
+      "source": {
+        "image": "svhd/logto:1.46.0@sha256:d5e208ce705cbcf7c79ddba421216eb65413d0b0531aa658fb22a4ba659be983"
+      },
+      "startCommand": "/bin/sh -c 'case \"${PORT:-}\" in 3001) ;; *) echo \"logto-start: PORT must be 3001, using it\"; export PORT=3001 ;; esac; n=0; until npm run cli db seed -- --swe; do n=$((n+1)); [ $n -ge 60 ] && exit 1; echo \"logto-start: database not ready (attempt $n), retrying in 10 s\"; sleep 10; done; exec npm start'",
+      "healthcheckPath": "/api/status",
+      "healthcheckTimeout": 900,
+      "restartPolicyType": "ALWAYS",
+      "publicDomain": true,
+      "targetPort": 3001,
+      "tcpProxy": null,
+      "variables": {
+        "PORT": {
+          "defaultValue": "3001",
+          "description": "Core (user-facing OIDC) port; the domain and healthcheck use it. Logto serves the admin console on 3002 (private, behind the Console gateway).",
+          "required": false
+        },
+        "DB_URL": {
+          "defaultValue": "postgresql://${{Postgres.PGUSER}}:${{Postgres.POSTGRES_PASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/${{Postgres.PGDATABASE}}",
+          "description": "Postgres connection (private network).",
+          "required": false
+        },
+        "ENDPOINT": {
+          "defaultValue": "https://${{RAILWAY_PUBLIC_DOMAIN}}",
+          "description": "Public URL of Logto (issuer: {ENDPOINT}/oidc). Change it when you add a custom domain.",
+          "required": false
+        },
+        "ADMIN_ENDPOINT": {
+          "defaultValue": "https://${{Console.RAILWAY_PUBLIC_DOMAIN}}",
+          "description": "Public URL of the admin console (through the Console gateway).",
+          "required": false
+        },
+        "TRUST_PROXY_HEADER": {
+          "defaultValue": "1",
+          "description": "Trust X-Forwarded-* from Railway's edge (HTTPS URLs).",
+          "required": false
+        },
+        "NODE_ENV": {
+          "defaultValue": "production",
+          "description": "Node environment.",
+          "required": false
+        }
+      }
+    },
+    "Console": {
+      "icon": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/logto.svg",
+      "source": {
+        "repo": "baranberkay96/logto-railway",
+        "rootDirectory": "/services/console"
+      },
+      "startCommand": null,
+      "healthcheckPath": "/_gateway/health",
+      "healthcheckTimeout": 300,
+      "restartPolicyType": "ALWAYS",
+      "publicDomain": true,
+      "targetPort": 8080,
+      "tcpProxy": null,
+      "variables": {
+        "PORT": {
+          "defaultValue": "8080",
+          "description": "Gateway port; the domain and healthcheck use it.",
+          "required": false
+        },
+        "CONSOLE_USERNAME": {
+          "defaultValue": "admin",
+          "description": "Gateway user name (HTTP basic auth) for the admin console.",
+          "required": false
+        },
+        "CONSOLE_PASSWORD": {
+          "defaultValue": "${{secret(24)}}",
+          "description": "Gateway password, 12-72 characters (generated). Change it and redeploy to rotate it.",
+          "required": false
+        },
+        "CONSOLE_UPSTREAM": {
+          "defaultValue": "${{Logto.RAILWAY_PRIVATE_DOMAIN}}:3002",
+          "description": "Logto's admin console port on the private network.",
+          "required": false
+        }
+      }
+    },
+    "Postgres": {
+      "icon": "https://devicons.railway.app/i/postgresql.svg",
+      "source": {
+        "image": "ghcr.io/railwayapp-templates/postgres-ssl:18.6@sha256:4fc833b43d2aaf6ecc9b18615f5533602b723a32d0e2efe2dae8ca0f7217c863"
+      },
+      "startCommand": null,
+      "preDeployCommand": null,
+      "healthcheckPath": null,
+      "healthcheckTimeout": null,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 10,
+      "numReplicas": 1,
+      "cronSchedule": null,
+      "publicDomain": false,
+      "targetPort": null,
+      "tcpProxy": null,
+      "volume": {
+        "mountPath": "/var/lib/postgresql/data"
+      },
+      "variables": {
+        "PGDATA": {
+          "defaultValue": "/var/lib/postgresql/data/pgdata",
+          "description": "Location where the database will be initialized",
+          "required": false
+        },
+        "PGHOST": {
+          "defaultValue": "${{RAILWAY_PRIVATE_DOMAIN}}",
+          "description": "Railway Private Domain Name.",
+          "required": false
+        },
+        "PGPORT": {
+          "defaultValue": "5432",
+          "description": "Port to connect to Postgres.",
+          "required": false
+        },
+        "PGUSER": {
+          "defaultValue": "${{ POSTGRES_USER }}",
+          "description": "Required variable for Data panel",
+          "required": false
+        },
+        "PGDATABASE": {
+          "defaultValue": "${{POSTGRES_DB}}",
+          "description": "Required variable for the data panel.",
+          "required": false
+        },
+        "PGPASSWORD": {
+          "defaultValue": "${{POSTGRES_PASSWORD}}",
+          "description": "Required variable for Data panel",
+          "required": false
+        },
+        "POSTGRES_DB": {
+          "defaultValue": "railway",
+          "description": "Default database created when image is started.",
+          "required": false
+        },
+        "DATABASE_URL": {
+          "defaultValue": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{PGDATABASE}}",
+          "description": "Private connection URL (used by Logto's DB_URL).",
+          "required": false
+        },
+        "POSTGRES_USER": {
+          "defaultValue": "postgres",
+          "description": "User to connect to Postgres DB",
+          "required": false
+        },
+        "SSL_CERT_DAYS": {
+          "defaultValue": "820",
+          "description": "SSL certificate expiry in days.",
+          "required": false
+        },
+        "POSTGRES_PASSWORD": {
+          "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\") }}",
+          "description": "Password to connect to DB",
+          "required": false
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "defaultValue": "60",
+          "description": "Allow Postgres to cleanly shut down",
+          "required": false
+        }
+      }
+    }
+  }
+}

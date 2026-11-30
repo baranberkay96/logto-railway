@@ -1,0 +1,42 @@
+# Logto Console gateway: the public entry of the admin console.
+#
+#   https://{domain}/_gateway/health  -> this proxy (Railway healthcheck)
+#   https://{domain}/*                -> basic auth -> Logto :3002 (admin console + admin tenant)
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		# Railway's edge terminates TLS and forwards X-Forwarded-* headers.
+		trusted_proxies static private_ranges 100.0.0.0/8
+	}
+}
+
+:{$PORT:8080} {
+	handle /_gateway/health {
+		respond "ok" 200
+	}
+
+	# Browsers send cached basic-auth credentials on cross-site requests too;
+	# only this site's own pages may call it.
+	@cross_site {
+		header Origin *
+		not header Origin https://{host}
+	}
+	handle @cross_site {
+		respond "Cross-origin request refused" 403
+	}
+
+	handle {
+		basic_auth {
+			{$BASIC_AUTH_USERNAME} {$BASIC_AUTH_HASH}
+		}
+		request_header -Authorization
+		header -Server
+		header X-Robots-Tag "noindex, nofollow"
+		reverse_proxy {$CONSOLE_UPSTREAM} {
+			lb_try_duration 30s
+			lb_try_interval 1s
+		}
+	}
+}
